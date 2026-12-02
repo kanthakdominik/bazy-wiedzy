@@ -1,8 +1,16 @@
 name: Deploy to GitHub Pages
 
+# Buduje spis baz oraz wszystkie cztery bazy wiedzy (EiT, Fizyka, Elektryka, FPGA) z ich repozytoriów
+# i publikuje je razem pod https://kanthakdominik.github.io/bazy-wiedzy/<slug>/.
+# Uruchamia się po pushu tutaj, po pushu w repozytorium bazy (repository_dispatch „baza-zmieniona”,
+# wysyłany przez pages.yml tamtego repozytorium), co noc jako zabezpieczenie i ręcznie.
 on:
   push:
     branches: [main]
+  repository_dispatch:
+    types: [baza-zmieniona]
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -15,17 +23,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: { repository: kanthakdominik/EiT, path: zrodla/EiT }
+      - uses: actions/checkout@v5
+        with: { repository: kanthakdominik/Fizyka, path: zrodla/Fizyka }
+      - uses: actions/checkout@v5
+        with: { repository: kanthakdominik/Elektryka, path: zrodla/Elektryka }
+      - uses: actions/checkout@v5
+        with: { repository: kanthakdominik/FPGA, path: zrodla/FPGA }
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Instalacja MkDocs Material
+        run: pip install "mkdocs==1.6.1" "mkdocs-material==9.7.7"
+      - name: Budowa spisu i baz
+        run: ./zbuduj.sh
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
   deploy:
-    runs-on: ubuntu-latest
+    needs: build
+    runs-on: ubuntu-24.04
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Collect site files
-        run: mkdir _site && cp index.html _site/
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4
